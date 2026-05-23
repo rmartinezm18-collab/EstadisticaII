@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora Chi Cuadrado</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    var generateBtn = document.getElementById('generateBtn');
+    var calculateBtn = document.getElementById('calculateBtn');
+
+    var observedTable = document.getElementById('observedTable');
+    var expectedTable = document.getElementById('expectedTable');
+
+    var chiValue = document.getElementById('chiValue');
+    var degreesValue = document.getElementById('degreesValue');
+    var criticalValue = document.getElementById('criticalValue');
+    var pValue = document.getElementById('pValue');
+    var decisionText = document.getElementById('decisionText');
+
+    var alertBox = document.getElementById('alertBox');
+    var results = document.getElementById('results');
+    var expectedTableContainer = document.getElementById('expectedTableContainer');
+
+    var alphaMode = document.getElementById('alphaMode');
+    var customAlpha = document.getElementById('customAlpha');
+
+    var chiCriticalTable = {
+        '0.10': {1:2.706,2:4.605,3:6.251,4:7.779,5:9.236,6:10.645,7:12.017,8:13.362,9:14.684,10:15.987},
+        '0.05': {1:3.841,2:5.991,3:7.815,4:9.488,5:11.070,6:12.592,7:14.067,8:15.507,9:16.919,10:18.307},
+        '0.01': {1:6.635,2:9.210,3:11.345,4:13.277,5:15.086,6:16.812,7:18.475,8:20.090,9:21.666,10:23.209}
+    };
+
+    results.style.display = 'none';
+    expectedTableContainer.style.display = 'none';
+
+    generateBtn.addEventListener('click', generateTable);
+    calculateBtn.addEventListener('click', calculateChiSquare);
+
+    alphaMode.addEventListener('change', function () {
+        if (alphaMode.value === 'custom') {
+            customAlpha.style.display = 'block';
+        } else {
+            customAlpha.style.display = 'none';
+            customAlpha.value = '';
+        }
+    });
+
+    generateTable();
+
+    function generateTable() {
+        var rows = parseInt(document.getElementById('rows').value);
+        var cols = parseInt(document.getElementById('cols').value);
+
+        observedTable.innerHTML = '';
+        expectedTable.innerHTML = '';
+        hideResults();
+
+        var html = '<tr><th></th>';
+
+        for (var c = 0; c < cols; c++) {
+            html += '<th>Col ' + (c + 1) + '</th>';
+        }
+
+        html += '<th>Total</th></tr>';
+
+        for (var r = 0; r < rows; r++) {
+            html += '<tr><th>Fila ' + (r + 1) + '</th>';
+
+            for (var cc = 0; cc < cols; cc++) {
+                html += '<td><input type="number" min="0" value="0" class="obs-input" data-row="' + r + '" data-col="' + cc + '"></td>';
+            }
+
+            html += '<td id="row-total-' + r + '">0</td></tr>';
+        }
+
+        html += '<tr><th>Total</th>';
+
+        for (var c2 = 0; c2 < cols; c2++) {
+            html += '<td id="col-total-' + c2 + '">0</td>';
+        }
+
+        html += '<td id="grand-total">0</td></tr>';
+
+        observedTable.innerHTML = html;
+
+        var inputs = document.querySelectorAll('.obs-input');
+        inputs.forEach(function (input) {
+            input.addEventListener('input', updateTotals);
+        });
+
+        updateTotals();
+    }
+
+    function updateTotals() {
+        var rows = parseInt(document.getElementById('rows').value);
+        var cols = parseInt(document.getElementById('cols').value);
+
+        var rowTotals = Array(rows).fill(0);
+        var colTotals = Array(cols).fill(0);
+        var grandTotal = 0;
+
+        var inputs = document.querySelectorAll('.obs-input');
+
+        inputs.forEach(function (input) {
+            var r = parseInt(input.dataset.row);
+            var c = parseInt(input.dataset.col);
+            var value = parseFloat(input.value) || 0;
+
+            rowTotals[r] += value;
+            colTotals[c] += value;
+            grandTotal += value;
+        });
+
+        for (var r2 = 0; r2 < rows; r2++) {
+            document.getElementById('row-total-' + r2).textContent = rowTotals[r2];
+        }
+
+        for (var c3 = 0; c3 < cols; c3++) {
+            document.getElementById('col-total-' + c3).textContent = colTotals[c3];
+        }
+
+        document.getElementById('grand-total').textContent = grandTotal;
+    }
+
+    function calculateChiSquare() {
+        var rows = parseInt(document.getElementById('rows').value);
+        var cols = parseInt(document.getElementById('cols').value);
+
+        var alpha;
+
+        if (alphaMode.value === 'custom') {
+            alpha = parseFloat(customAlpha.value);
+        } else {
+            alpha = parseFloat(alphaMode.value);
+        }
+
+        if (isNaN(alpha) || alpha <= 0 || alpha >= 1) {
+            showAlert('El valor de α debe estar entre 0 y 1', 'error');
+            return;
+        }
+
+        var observed = [];
+        var rowTotals = Array(rows).fill(0);
+        var colTotals = Array(cols).fill(0);
+        var grandTotal = 0;
+
+        var inputs = document.querySelectorAll('.obs-input');
+
+        inputs.forEach(function (input) {
+            var r = parseInt(input.dataset.row);
+            var c = parseInt(input.dataset.col);
+            var val = parseFloat(input.value) || 0;
+
+            if (!observed[r]) observed[r] = [];
+
+            observed[r][c] = val;
+            rowTotals[r] += val;
+            colTotals[c] += val;
+            grandTotal += val;
+        });
+
+        if (grandTotal === 0) {
+            showAlert('Ingresa datos mayores a 0', 'error');
+            return;
+        }
+
+        var html = '<tr><th></th>';
+		var chi = 0;
+		var invalidExpected = false;
+
+        for (var c = 0; c < cols; c++) {
+            html += '<th>Col ' + (c + 1) + '</th>';
+        }
+        html += '</tr>';
+
+        for (var r = 0; r < rows; r++) {
+            html += '<tr><th>Fila ' + (r + 1) + '</th>';
+
+            for (var cc = 0; cc < cols; cc++) {
+				var expected = (rowTotals[r] * colTotals[cc]) / grandTotal;
+				var obs = observed[r][cc];
+
+				if (expected < 5) {
+					invalidExpected = true;
+				}
+
+				if (expected > 0) {
+					chi += Math.pow(obs - expected, 2) / expected;
+				}
+
+				html += '<td>' + expected.toFixed(2) + '</td>';
+			}
+
+            html += '</tr>';
+        }
+
+        expectedTable.innerHTML = html;
+
+        var df = (rows - 1) * (cols - 1);
+        var critical = 'N/A';
+
+        if (
+            (alpha === 0.10 || alpha === 0.05 || alpha === 0.01) &&
+            chiCriticalTable[alpha.toFixed(2)] &&
+            chiCriticalTable[alpha.toFixed(2)][df]
+        ) {
+            critical = chiCriticalTable[alpha.toFixed(2)][df];
+        }
+
+        var p = Math.exp(-chi / 2);
+
+        chiValue.textContent = chi.toFixed(4);
+        degreesValue.textContent = df;
+        criticalValue.textContent = critical;
+        pValue.textContent = p.toFixed(5);
+
+        if (critical !== 'N/A') {
+
+			if (chi > critical) {
+				decisionText.innerHTML =
+					'<strong>Se rechaza H₀</strong><br>' +
+					'χ² calculado (' + chi.toFixed(4) + ') es mayor que χ² tabulado (' + critical + '). ' +
+					'Existe relación estadísticamente significativa entre las variables.';
+					
+				showAlert('Se rechaza H₀', 'success');
+
+			} else {
+				decisionText.innerHTML =
+					'<strong>No se rechaza H₀</strong><br>' +
+					'χ² calculado (' + chi.toFixed(4) + ') es menor o igual que χ² tabulado (' + critical + '). ' +
+					'No existe evidencia suficiente para afirmar relación entre las variables.';
+					
+				showAlert('No se rechaza H₀', 'warning');
+			}
+
+		}
+
+        results.style.display = 'block';
+			expectedTableContainer.style.display = 'block';
+
+			if (invalidExpected) {
+				showAlert(
+					'Advertencia: algunas frecuencias esperadas son menores a 5. La prueba Chi-Cuadrado puede no ser completamente confiable.',
+					'warning'
+				);
+			}
+    }
+
+    function showAlert(message, type) {
+        alertBox.className = 'alert alert-' + type;
+        alertBox.textContent = message;
+        alertBox.classList.remove('hidden');
+    }
+
+    function hideResults() {
+        results.style.display = 'none';
+        expectedTableContainer.style.display = 'none';
+        alertBox.classList.add('hidden');
+    }
+});
+</script>
+
+<body>
+
+    <div class="container">
+	<img src="UMG.png" alt="UMG" width="100" height="100" align="center">
+
+	<h3>Universidad Mariano Galvez de Guatemala</h3>
+    <h3>Calculadora de Prueba de Hipótesis Chi-Cuadrado con Tabla de Contingencia</h3>
+    <h3>Estadistica II</h3><br>
+
+        <!-- Configuración -->
+        <div class="controls">
+            <div class="input-group">
+                <label for="rows">Número de filas</label>
+                <input type="number" id="rows" min="2" value="2">
+            </div>
+
+            <div class="input-group">
+                <label for="cols">Número de columnas</label>
+                <input type="number" id="cols" min="2" value="2">
+            </div>
+
+            <div class='input-group'>
+				<label for='alphaMode'>Nivel de significancia (α)</label>
+
+				<select id='alphaMode'>
+					<option value='' selected>Seleccione</option>
+					<option value='0.10'>0.10</option>
+					<option value='0.05'>0.05</option>
+					<option value='0.01'>0.01</option>
+					<option value='custom'>Personalizado</option>
+				</select>
+
+				<input
+					type='number'
+					id='customAlpha'
+					min='0.0001'
+					max='0.9999'
+					step='0.0001'
+					placeholder='Ej: 0.025'
+					style='display:none; margin-top:8px;'
+				>
+			</div>
+        </div>
+
+        <!-- Botones -->
+        <div class="buttons">
+            <button id="generateBtn">Generar Tabla</button>
+            <button id="calculateBtn">Calcular Chi-Cuadrado</button>
+			<button onclick='location.href="index.html"'>Limpiar Todo</button>
+        </div>
+
+        <!-- Alertas -->
+        <div id="alertBox" class="hidden"></div>
+
+        <!-- Tabla observada -->
+        <h2>Frecuencias Observadas</h2>
+        <div class="table-wrapper">
+            <table id="observedTable"></table>
+        </div>
+
+        <!-- Tabla esperada -->
+        <div id="expectedTableContainer">
+            <h2>Frecuencias Esperadas</h2>
+            <div class="table-wrapper">
+                <table id="expectedTable"></table>
+            </div>
+        </div>
+
+        <!-- Resultados -->
+        <div id="results">
+            <h2>Resultados del Test</h2>
+
+            <div class="result-grid">
+                <div class="card">
+                    <h3>Chi-Cuadrado Calculado</h3>
+                    <p id="chiValue">-</p>
+                </div>
+
+                <div class="card success">
+                    <h3>Grados de Libertad</h3>
+                    <p id="degreesValue">-</p>
+                </div>
+
+                <div class="card warning">
+                    <h3>χ² Tabulado</h3>
+                    <p id="criticalValue">-</p>
+                </div>
+
+                <div class="card danger">
+                    <h3>P-Value</h3>
+                    <p id="pValue">-</p>
+                </div>
+            </div>
+
+            <!-- Decisión -->
+            <div class="decision-box">
+                <h2>Decisión Estadística</h2>
+                <p id="decisionText">
+                    Aquí se mostrará la conclusión del análisis.
+                </p>
+            </div>
+
+            <div class="footer-note">
+                H₀: No existe relación entre variables.<br>
+                H₁: Sí existe relación entre variables.
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
